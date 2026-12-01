@@ -23,7 +23,7 @@ const task = {
 test('buildSubscriptionCalendar combines RPC events and availability', (t) => {
   const calendar = buildSubscriptionCalendar({
     tasks: [task],
-    availabilityConflicts: [
+    ruleBusyPeriods: [
       {
         start_date: '2026-08-18T09:00:00.000Z',
         end_date: '2026-08-18T10:00:00.000Z',
@@ -85,25 +85,33 @@ test('getSubscriptionPeriod keeps local midnight across a DST offset change', (t
   );
 });
 
-test('getSubscriptionCalendar loads all calendar parts through RPC', async (t) => {
+test('getSubscriptionCalendar sends the exchanged read-only Bearer token for both RPC calls', async (t) => {
   process.env.NODE_ENV = 'development';
   process.env.YC_API_KEY = 'test-key';
   process.env.YC_IAM_TOKEN = 'test-folder';
   process.env.SECRETARY_HOST = 'https://api.example.com';
-  const [{ default: calendarSubscriptionController }, { secretaryGateway }] = await Promise.all([
-    import('../../src/controllers/tasks/subscription/get.ts'),
-    import('../../src/app/container.ts'),
-  ]);
+  process.env.SECRETARY_ISSUER = 'https://auth.example.com';
+  process.env.CLIENT_ID = 'web-test';
   type SecretaryResponse = Awaited<ReturnType<SecretaryGateway['call']>>;
-  const calls: Parameters<SecretaryGateway['call']>[0][] = [];
+  const calls: { method: string; accept?: string; params: unknown; accessToken: string }[] = [];
   const gateway: Pick<SecretaryGateway, 'call'> = {
     call: (input) => {
       calls.push(input);
-      if (input.method === 'check-availability') {
+      if (input.method === 'check-slot') {
+        const start = new Date((input.params as { start_date: string }).start_date);
         return Promise.resolve({
           jsonrpc: '2.0' as const,
-          id: 'check-availability',
-          result: [],
+          id: 'check-slot',
+          result: {
+            status: 'rules',
+            conflicts: [
+              {
+                start_date: start.toISOString(),
+                end_date: new Date(start.getTime() + 3_600_000).toISOString(),
+                type: 'BUSY',
+              },
+            ],
+          },
         } as unknown as SecretaryResponse);
       }
       return Promise.resolve({
@@ -171,8 +179,8 @@ test('getSubscriptionCalendar loads all calendar parts through RPC', async (t) =
       return [call.method, call.accept];
     }),
     [
-      ['show', 'application/json'],
-      ['check-availability', 'application/json'],
+      ['show', 'application/json', undefined, 'limited-calendar-token'],
+      ['check-slot', 'application/json', 'rules', 'limited-calendar-token'],
     ],
   );
   t.assert(typeof body === 'string' && body.startsWith('BEGIN:VCALENDAR'));
@@ -181,7 +189,7 @@ test('getSubscriptionCalendar loads all calendar parts through RPC', async (t) =
 test('subscription exports Temporal UNTIL and rejects COUNT with UNTIL', (t) => {
   const input = {
     tasks: [{ ...task, recurrence: { recurrence_type: 4, interval: 1, until: '2026-08-19T09:00:00Z' } }],
-    availabilityConflicts: [],
+    ruleBusyPeriods: [],
     start: new Date('2026-08-17T00:00:00Z'),
     end: new Date('2026-08-20T00:00:00Z'),
     language: 'ru',
@@ -215,7 +223,7 @@ test('subscription expands monthly recurrence without overflowing short months',
         recurrence: { recurrence_type: 6, interval: 1, day_of_month: 31, count: 3 },
       },
     ],
-    availabilityConflicts: [],
+    ruleBusyPeriods: [],
     start: new Date('2026-01-01T00:00:00.000Z'),
     end: new Date('2026-06-01T00:00:00.000Z'),
     language: 'ru',
@@ -243,7 +251,7 @@ test('subscription counts DTSTART first in a weekly recurrence', (t) => {
         recurrence: { recurrence_type: 5, interval: 1, weekdays: 5, count: 3 },
       },
     ],
-    availabilityConflicts: [],
+    ruleBusyPeriods: [],
     start: new Date('2026-08-24T00:00:00.000Z'),
     end: new Date('2026-08-27T00:00:00.000Z'),
     language: 'ru',
@@ -264,7 +272,7 @@ test('subscription expands hourly recurrence to the configured minute', (t) => {
         recurrence: { recurrence_type: 3, interval: 1, minute: 15, until: '2026-08-17T11:00:00.000Z' },
       },
     ],
-    availabilityConflicts: [],
+    ruleBusyPeriods: [],
     start: new Date('2026-08-17T10:00:00.000Z'),
     end: new Date('2026-08-17T10:30:00.000Z'),
     language: 'ru',

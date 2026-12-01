@@ -37,7 +37,7 @@ interface SubscriptionRecurrence {
   until?: string;
 }
 
-interface AvailabilityConflict {
+interface RuleBusyPeriod {
   start_date: string;
   end_date: string;
   type: BusyType;
@@ -51,7 +51,7 @@ interface BusyPeriod {
 
 interface BuildSubscriptionCalendarInput {
   tasks: unknown;
-  availabilityConflicts: unknown;
+  ruleBusyPeriods: unknown;
   start: Date;
   end: Date;
   language: string;
@@ -240,19 +240,19 @@ function parseTasks(value: unknown): SubscriptionTask[] {
  * @param value - результат check-availability
  * @returns занятые интервалы
  */
-function parseAvailabilityConflicts(value: unknown): BusyPeriod[] {
+function parseRuleBusyPeriods(value: unknown): BusyPeriod[] {
   if (!Array.isArray(value)) {
-    throw new TypeError('check-availability result must be an array');
+    throw new TypeError('Availability rule periods must be an array');
   }
 
-  return (value as AvailabilityConflict[]).map((conflict) => {
+  return (value as RuleBusyPeriod[]).map((conflict) => {
     if (!BUSY_TYPES.has(conflict?.type)) {
-      throw new TypeError('check-availability result contains an invalid busy type');
+      throw new TypeError('Availability rule periods contain an invalid busy type');
     }
     const start = toDate(conflict.start_date, 'start_date');
     const end = toDate(conflict.end_date, 'end_date');
     if (end <= start) {
-      throw new TypeError('check-availability result contains an invalid period');
+      throw new TypeError('Availability rule periods contain an invalid period');
     }
     return { start, end, type: conflict.type };
   });
@@ -312,7 +312,7 @@ function toEvent(task: SubscriptionTask): VEvent {
 
 /**
  * Формирует конечный subscription calendar из существующих RPC-представлений.
- * @param input - результаты show и check-availability
+ * @param input - задачи из show и правила из check-slot
  * @returns единый VCALENDAR с UUIDv8 и VFREEBUSY
  */
 export function buildSubscriptionCalendar(input: BuildSubscriptionCalendarInput): string {
@@ -331,7 +331,7 @@ export function buildSubscriptionCalendar(input: BuildSubscriptionCalendarInput)
     }
     return getRecurringBusyPeriods(task.recurrence, start, end, input.start, input.end);
   });
-  const busyPeriods = [...taskBusyPeriods, ...parseAvailabilityConflicts(input.availabilityConflicts)];
+  const busyPeriods = [...taskBusyPeriods, ...parseRuleBusyPeriods(input.ruleBusyPeriods)];
 
   const generatedCalendar = new ICalendar({
     id: `-//Secretary//Secretary Calendar TG//${input.language}`,

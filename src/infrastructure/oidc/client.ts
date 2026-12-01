@@ -46,7 +46,7 @@ async function getClient(): Promise<Configuration> {
   if (client) {
     return client;
   }
-  client = await discovery(new URL(SECRETARY.HOST), OIDC.CLIENT_ID, {
+  client = await discovery(new URL(SECRETARY.ISSUER), OIDC.CLIENT_ID, {
     client_secret: OIDC.CLIENT_SECRET,
     redirect_uris: [OIDC.CLIENT_REDIRECT],
     response_types: ['code'],
@@ -76,7 +76,11 @@ export default class SecretaryOidcGateway implements OidcGateway {
   }): Promise<{ url: string; codeVerifier: string; state: string }> {
     const { client, codeVerifier, parameters } = await getAuthorization();
     const authorizationUrl = input.initData
-      ? await buildAuthorizationUrlWithPAR(client, { ...parameters, tma_init_data: input.initData })
+      ? await buildAuthorizationUrlWithPAR(client, {
+          ...parameters,
+          tma_init_data: input.initData,
+          prompt: 'login consent',
+        })
       : buildAuthorizationUrl(client, parameters);
 
     return {

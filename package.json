@@ -114,6 +114,7 @@
     "@photostructure/tz-lookup": "11.4.0",
     "cors": "2.8.6",
     "credentials-context": "2.0.0",
+    "eta": "4.6.0",
     "express": "5.2.1",
     "express-session": "1.19.0",
     "ffmpeg-static": "5.2.0",

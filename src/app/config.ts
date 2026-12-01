@@ -46,6 +46,7 @@ export const SECRETARY = {
   MCP: `${environment.SECRETARY_HOST}/mcp`,
   RPC: `${environment.SECRETARY_HOST}/rpc`,
   HOST: environment.SECRETARY_HOST,
+  ISSUER: environment.SECRETARY_ISSUER,
 };
 export const TELEGRAM = {
   TOKEN: environment.TELEGRAM_TOKEN,

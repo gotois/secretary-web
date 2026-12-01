@@ -1,0 +1,23 @@
+<% layout('./layout', { title: 'Вход в Secretary' }) %>
+<p id="login-status" role="status">Перенаправление на авторизацию…</p>
+<form id="login" method="post" action="/login">
+  <input type="hidden" name="oidcIssuer" value="<%= it.issuer %>">
+  <input id="initData" type="hidden" name="initData">
+  <input id="telegramVersion" type="hidden" name="telegramVersion">
+</form>
+<p><a href="/login">Повторить вход</a><% if (it.botUrl) { %> · <a href="<%= it.botUrl %>">Открыть Telegram-бота</a><% } %></p>
+<noscript><p>Для входа включите JavaScript.</p></noscript>
+<script>
+  const webApp = window.Telegram?.WebApp;
+  webApp?.ready();
+  const initData = webApp?.initData;
+  if (!initData) {
+    const status = document.getElementById('login-status');
+    status.setAttribute('role', 'alert');
+    status.textContent = 'Откройте авторизацию из Telegram-бота.';
+  } else {
+    document.getElementById('initData').value = initData;
+    if (webApp.version) document.getElementById('telegramVersion').value = webApp.version;
+    document.getElementById('login').submit();
+  }
+</script>

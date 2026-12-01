@@ -1,0 +1,14 @@
+<% layout('./layout', { title: 'Вход выполнен', returnUrl: it.botUrl }) %>
+<p role="status">Авторизация успешно пройдена. Можно вернуться в Telegram.</p>
+<p><a href="/licence.pdf">Скачать персональный экземпляр лицензии (PDF)</a></p>
+<% if (it.botUrl) { %>
+  <p><a href="<%= it.botUrl %>">Вернуться в Telegram</a></p>
+<% } %>
+<% if (it.appUrl) { %>
+  <p><a href="<%= it.appUrl %>">Открыть приложение</a></p>
+<% } %>
+<script>
+  const webApp = window.Telegram?.WebApp;
+  webApp?.ready();
+  webApp?.close();
+</script>
