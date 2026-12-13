@@ -27,6 +27,7 @@ declare global {
         id_token: string | null;
         refresh_token: string | null;
         token_type: string;
+        oidc_issuer?: string;
         created_at: number;
         expired_at: number | null;
         auth_source: 'bff' | 'tma';

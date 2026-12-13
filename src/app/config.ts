@@ -17,6 +17,7 @@ export const SESSION = {
   },
 };
 export const DATABASE = {
+  WEB_PUSH: path.join(import.meta.dirname, '../../database/web-push.sqlite'),
   USERS: path.join(import.meta.dirname, '../../database/users.sqlite'),
   SESSIONS: path.join(import.meta.dirname, '../../database/sessions.sqlite'),
   GROUPS: path.join(import.meta.dirname, '../../database/groups.sqlite'),
@@ -46,7 +47,7 @@ export const SECRETARY = {
   MCP: `${environment.SECRETARY_HOST}/mcp`,
   RPC: `${environment.SECRETARY_HOST}/rpc`,
   HOST: environment.SECRETARY_HOST,
-  ISSUER: environment.SECRETARY_ISSUER,
+  ISSUER: environment.OIDC_ISSUER,
 };
 export const TELEGRAM = {
   TOKEN: environment.TELEGRAM_TOKEN,

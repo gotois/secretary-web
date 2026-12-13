@@ -4,6 +4,7 @@ import { userRepository } from '../../app/container.ts';
 import { getTaskIdFromReference } from '../../helpers/approval.ts';
 import { linkPayload } from '../../libs/tg-messages.ts';
 import { SECRETARY } from '#env';
+import { sendReminderPush } from '../../infrastructure/web-push.ts';
 import { getActivity } from '../../helpers/activity.ts';
 
 export default async (request: Request, response: Response): Promise<Response> => {
@@ -45,37 +46,16 @@ export default async (request: Request, response: Response): Promise<Response> =
       }
       break;
     }
-    case 'Accept': {
-      if (!activity.actor) {
-        return response.status(400).send('Validation Actor Failed');
-      }
-      const actor = userRepository.findByActorId(activity.actor);
-      if (!actor) {
-        return response.status(400).send('Unknown Actor');
-      }
-      for (const to of activity.to) {
-        const user = userRepository.findByActorId(to);
-        if (!user) {
-          continue;
-        }
-        await bot.sendMessage(user.id, `Пользователь ${actor.id} принял ваше предложение`);
-      }
-      break;
-    }
+    case 'Accept':
+    case 'TentativeAccept':
     case 'Reject': {
-      if (!activity.actor) {
-        return response.status(400).send('Validation Actor Failed');
-      }
+      if (!activity.actor) return response.status(400).send('Validation Actor Failed');
       const actor = userRepository.findByActorId(activity.actor);
-      if (!actor) {
-        return response.status(400).send('Unknown Actor');
-      }
+      const verb = { Accept: 'принял', TentativeAccept: 'предварительно принял', Reject: 'отклонил' }[activity.type];
       for (const to of activity.to) {
         const user = userRepository.findByActorId(to);
-        if (!user) {
-          continue;
-        }
-        await bot.sendMessage(user.id, `Пользователь ${actor.id} отклонил ваше предложение`);
+        if (user)
+          await bot.sendMessage(user.id, `Пользователь ${actor?.id ?? activity.actor} ${verb} ваше предложение`);
       }
       break;
     }
@@ -89,12 +69,19 @@ export default async (request: Request, response: Response): Promise<Response> =
       } catch {
         return response.status(400).send('Validation Object Failed');
       }
-      if (objectUrl.origin !== new URL(SECRETARY.HOST).origin) {
+      if (!SECRETARY.HOST || objectUrl.origin !== new URL(SECRETARY.HOST).origin) {
         throw new Error(`Пока поддерживается только анонс внутри сети "${SECRETARY.HOST}"`);
       }
       const taskId = getTaskIdFromReference(activity.object);
       if (!Number.isSafeInteger(taskId) || taskId <= 0) {
         return response.status(400).send('Validation Task Failed');
+      }
+
+      if (typeof activity.target === 'string' && activity.id) {
+        if (activity.object !== new URL('/tasks/' + taskId, SECRETARY.HOST).href) {
+          return response.status(400).send('Validation Task Failed');
+        }
+        await sendReminderPush(activity.target, activity.id);
       }
 
       // TODO: вернуть кнопки напоминаний после появления постоянного планировщика с taskId и timezone пользователя.
@@ -147,7 +134,7 @@ export default async (request: Request, response: Response): Promise<Response> =
         callback_data: `accept:${taskId}`,
       };
       for (const to of activity.to) {
-        if (activity.target?.type === 'Group' && activity.target.id === to) {
+        if (typeof activity.target === 'object' && activity.target?.type === 'Group' && activity.target.id === to) {
           continue;
         }
         const user = userRepository.findByActorId(to);
@@ -169,8 +156,28 @@ export default async (request: Request, response: Response): Promise<Response> =
       }
       break;
     }
+    case 'Invite': {
+      const user = userRepository.findByActorId(activity.to[0]);
+      if (!user) break;
+      // The message entity carries the full federated IRI across bot restarts.
+      // Callback data carries only the decision, within Telegram's 64-byte limit.
+      const title = 'Приглашение';
+      await bot.sendMessage(user.id, `${title} к участию в «${activity.eventName}» от ${activity.actor}`, {
+        entities: [{ type: 'text_link', offset: 0, length: title.length, url: activity.id }],
+        protect_content: true,
+        reply_markup: {
+          inline_keyboard: [
+            [
+              { text: 'Иду', callback_data: 'invite:accept' },
+              { text: 'Возможно', callback_data: 'invite:tentative' },
+              { text: 'Не иду', callback_data: 'invite:reject' },
+            ],
+          ],
+        },
+      });
+      break;
+    }
     case 'Add':
-    case 'Invite':
     case 'Update':
     case 'Remove':
     case 'Delete':
